@@ -21,7 +21,7 @@ from pathlib import Path
 from vllm import envs
 from vllm.logger import logger
 
-from vllm_ascend.utils import ASCEND_QUANTIZATION_METHOD, COMPRESSED_TENSORS_METHOD
+from vllm_ascend.utils import ASCEND_QUANTIZATION_METHOD, AWQ_QUANTIZATION_METHOD, COMPRESSED_TENSORS_METHOD
 
 
 def get_model_file(
@@ -88,10 +88,13 @@ def detect_quantization_method(model: str, revision: str | None = None) -> str |
 
     Detection priority:
         1. **ModelSlim (Ascend)** – ``quant_model_description.json`` exists.
-        2. **LLM-Compressor (compressed-tensors)** – ``config.json`` contains
+        2. **AWQ** – ``config.json`` contains ``"quant_method": "awq"``
+           or a standalone ``quant_config.json`` / ``quantize_config.json``
+           declares AWQ.
+        3. **LLM-Compressor (compressed-tensors)** – ``config.json`` contains
            a ``quantization_config`` section with
            ``"quant_method": "compressed-tensors"``.
-        3. **None** – neither condition is met; the caller should fall back to
+        4. **None** – neither condition is met; the caller should fall back to
            the default (float) behaviour.
 
     Args:
@@ -100,6 +103,7 @@ def detect_quantization_method(model: str, revision: str | None = None) -> str |
 
     Returns:
         ``"ascend"`` for ModelSlim models,
+        ``"awq"`` for AWQ models,
         ``"compressed-tensors"`` for LLM-Compressor models,
         or ``None`` if no quantization signature is found.
     """
@@ -119,12 +123,27 @@ def detect_quantization_method(model: str, revision: str | None = None) -> str |
             quant_cfg = config.get("quantization_config")
             if isinstance(quant_cfg, dict):
                 quant_method = quant_cfg.get("quant_method", "")
+                if quant_method == AWQ_QUANTIZATION_METHOD:
+                    return AWQ_QUANTIZATION_METHOD
                 if quant_method == COMPRESSED_TENSORS_METHOD:
                     return COMPRESSED_TENSORS_METHOD
         except (json.JSONDecodeError, OSError):
             pass
 
-    # Case 3: No quantization signature found.
+    # Case 3: AWQ standalone config files.
+    for filename in ("quant_config.json", "quantize_config.json"):
+        awq_config_path = get_model_file(model, filename, revision=revision)
+        if awq_config_path is None:
+            continue
+        try:
+            with open(awq_config_path) as f:
+                awq_config = json.load(f)
+            if awq_config.get("quant_method", "") == AWQ_QUANTIZATION_METHOD:
+                return AWQ_QUANTIZATION_METHOD
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    # Case 4: No quantization signature found.
     return None
 
 

@@ -12,7 +12,7 @@ from vllm_ascend.quantization.utils import (
     enable_fa_quant,
     maybe_auto_detect_quantization,
 )
-from vllm_ascend.utils import ASCEND_QUANTIZATION_METHOD, COMPRESSED_TENSORS_METHOD
+from vllm_ascend.utils import ASCEND_QUANTIZATION_METHOD, AWQ_QUANTIZATION_METHOD, COMPRESSED_TENSORS_METHOD
 
 
 class TestDetectQuantizationMethod(TestBase):
@@ -37,6 +37,24 @@ class TestDetectQuantizationMethod(TestBase):
 
             result = detect_quantization_method(tmpdir)
             self.assertEqual(result, COMPRESSED_TENSORS_METHOD)
+
+    def test_detects_awq_from_config_json(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = os.path.join(tmpdir, "config.json")
+            with open(config_path, "w") as f:
+                json.dump({"quantization_config": {"quant_method": "awq", "bits": 4}}, f)
+
+            result = detect_quantization_method(tmpdir)
+            self.assertEqual(result, AWQ_QUANTIZATION_METHOD)
+
+    def test_detects_awq_from_standalone_quant_config(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = os.path.join(tmpdir, "quant_config.json")
+            with open(config_path, "w") as f:
+                json.dump({"quant_method": "awq", "bits": 4}, f)
+
+            result = detect_quantization_method(tmpdir)
+            self.assertEqual(result, AWQ_QUANTIZATION_METHOD)
 
     def test_returns_none_for_no_quant(self):
         with tempfile.TemporaryDirectory() as tmpdir:

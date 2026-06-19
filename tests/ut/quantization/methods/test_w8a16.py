@@ -50,6 +50,25 @@ class TestAscendW8A16LinearMethod(TestBase):
         self.assertTrue(torch.equal(output, expected_y_output))
         mock_npu_weight_quant_batchmatmul.assert_called_once()
 
+    @patch("torch_npu.npu_weight_quant_batchmatmul")
+    def test_apply_casts_bias_to_float32(self, mock_npu_weight_quant_batchmatmul):
+        layer = MagicMock()
+        layer.weight.data = torch.randn(128, 256)
+        layer.weight_scale.data = torch.randn(128, 1)
+        layer.weight_offset.data = torch.randn(128, 1)
+
+        x = torch.randn(32, 128)
+        bias = torch.randn(256, dtype=torch.bfloat16)
+
+        expected_y_output = torch.randn(32, 256)
+        mock_npu_weight_quant_batchmatmul.return_value = expected_y_output
+
+        output = self.method.apply(layer, x, bias)
+
+        self.assertTrue(torch.equal(output, expected_y_output))
+        call_kwargs = mock_npu_weight_quant_batchmatmul.call_args.kwargs
+        self.assertEqual(call_kwargs["bias"].dtype, torch.float32)
+
     @patch.dict(os.environ, {"VLLM_ASCEND_ENABLE_NZ": "1"})
     @patch("torch_npu.npu_format_cast")
     def test_process_weights_after_loading_with_nz1(self, mock_npu_format_cast):

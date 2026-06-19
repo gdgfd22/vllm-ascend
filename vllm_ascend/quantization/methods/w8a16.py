@@ -62,6 +62,9 @@ class AscendW8A16LinearMethod(AscendLinearScheme):
         bias: torch.Tensor | None = None,
         tp_rank: int | None = 0,
     ) -> torch.Tensor:
+        if bias is not None and bias.dtype != torch.float32:
+            bias = bias.to(torch.float32)
+
         output = torch_npu.npu_weight_quant_batchmatmul(
             x=x,
             weight=layer.weight,
